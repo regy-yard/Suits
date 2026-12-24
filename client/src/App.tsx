@@ -7,6 +7,8 @@ type Session = { inviteToken: string; playerToken: string; hostToken?: string };
 
 const RANKS: Record<number, string> = { 11: "J", 12: "Q", 13: "K", 14: "A" };
 const SUITS: Record<Card["suit"], string> = { s: "♠", h: "♥", d: "♦", c: "♣" };
+const DRINK_KINDS = ["martini", "rocks", "pint", "bottle", "highball", "coupe"] as const;
+type DrinkKind = (typeof DRINK_KINDS)[number];
 
 function rankText(rank: number): string {
   return RANKS[rank] ?? String(rank);
@@ -43,6 +45,80 @@ async function api<T>(url: string, body?: unknown): Promise<T> {
   const data = (await response.json()) as T & { error?: string };
   if (!response.ok) throw new Error(data.error || "Request failed");
   return data;
+}
+
+function drinkForSeat(tableId: string, seat: number): DrinkKind {
+  let hash = 2166136261;
+  const key = `${tableId}:${seat}`;
+  for (let i = 0; i < key.length; i += 1) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return DRINK_KINDS[(hash >>> 0) % DRINK_KINDS.length];
+}
+
+function SeatDrink({ kind }: { kind: DrinkKind }) {
+  return (
+    <div className={`seat-drink drink-${kind}`} aria-hidden="true">
+      <span className="coaster" />
+      <svg className="drink-glass" viewBox="0 0 48 64">
+        {kind === "martini" && (
+          <>
+            <path d="M6 8h36L24 34 6 8Z" fill="#e7f6f4" stroke="#fffaf0" strokeWidth="1.6" />
+            <path d="M11 12h26L24 30 11 12Z" fill="#b7d7a4" />
+            <circle cx="24" cy="18" r="3" fill="#5d7a2e" />
+            <path d="M25.5 16.2c1.4-.2 2.2.8 1.6 1.8" stroke="#f0d7a2" strokeWidth="0.8" fill="none" />
+            <path d="M24 34v16" stroke="#fffaf0" strokeWidth="1.8" />
+            <path d="M14 52h20" stroke="#fffaf0" strokeWidth="2" strokeLinecap="round" />
+          </>
+        )}
+        {kind === "rocks" && (
+          <>
+            <path d="M10 16h28l-2.2 34H12.2L10 16Z" fill="#fffaf0" opacity="0.2" stroke="#fffaf0" strokeWidth="1.6" />
+            <path d="M13 28h22l-1.4 20H14.4L13 28Z" fill="#c56a1c" />
+            <rect x="17" y="31" width="8" height="8" rx="1.2" fill="#fffaf0" opacity="0.7" />
+            <rect x="24" y="34" width="7" height="7" rx="1.2" fill="#fffaf0" opacity="0.45" />
+            <path d="M30 18c4 1 5 5 2 8" stroke="#e0a24a" strokeWidth="1.8" fill="none" />
+          </>
+        )}
+        {kind === "pint" && (
+          <>
+            <path d="M12 8h24l-2.5 42H14.5L12 8Z" fill="#fffaf0" opacity="0.18" stroke="#fffaf0" strokeWidth="1.6" />
+            <path d="M15 24h18l-1.6 24H16.6L15 24Z" fill="#d4922a" />
+            <path d="M14 16h20c0 6-2 9-10 9s-10-3-10-9Z" fill="#f7f1e4" />
+            <path d="M18 12h4" stroke="#fffaf0" strokeWidth="1.4" strokeLinecap="round" opacity="0.7" />
+          </>
+        )}
+        {kind === "bottle" && (
+          <>
+            <path d="M19 6h10v10l4 6v32H15V22l4-6V6Z" fill="#5c3012" stroke="#f0d7a2" strokeWidth="1.3" />
+            <path d="M17 28h14v14H17z" fill="#e4c36a" />
+            <path d="M20 32h8" stroke="#6b3a16" strokeWidth="1.2" />
+            <rect x="19" y="3" width="10" height="4" rx="0.8" fill="#d9c48a" />
+            <path d="M18 24h3v26" stroke="#f6e2b0" strokeWidth="1" opacity="0.35" />
+          </>
+        )}
+        {kind === "highball" && (
+          <>
+            <path d="M14 6h20v46H14V6Z" fill="#fffaf0" opacity="0.16" stroke="#fffaf0" strokeWidth="1.6" />
+            <path d="M16 20h16v30H16V20Z" fill="#e0b24a" />
+            <circle cx="28" cy="16" r="4.2" fill="#d5e7a0" stroke="#5d7a2e" strokeWidth="1" />
+            <path d="M30 6v28" stroke="#fffaf0" strokeWidth="1.4" />
+            <rect x="18" y="26" width="6" height="6" rx="1" fill="#fffaf0" opacity="0.45" />
+          </>
+        )}
+        {kind === "coupe" && (
+          <>
+            <path d="M6 12c0 13 7 20 18 20s18-7 18-20H6Z" fill="#f8d5dc" stroke="#fffaf0" strokeWidth="1.6" />
+            <path d="M10 15c1.5 9 6 14 14 14s12.5-5 14-14H10Z" fill="#c43b62" />
+            <circle cx="24" cy="18" r="2.4" fill="#6d1428" />
+            <path d="M24 32v16" stroke="#fffaf0" strokeWidth="1.8" />
+            <path d="M14 50h20" stroke="#fffaf0" strokeWidth="2" strokeLinecap="round" />
+          </>
+        )}
+      </svg>
+    </div>
+  );
 }
 
 function PlayingCard({ card, faceDown }: { card?: Card | null; faceDown?: boolean }) {
@@ -432,12 +508,14 @@ function LiveTable({ session }: { session: Session }) {
         <span className="invite-url">{window.location.href}</span>
       </p>
 
+      <div className="table-rail">
       <section className="felt" aria-label="Poker table">
         {Array.from({ length: 6 }, (_, seat) => {
           const player = state.players.find((item) => item.seat === seat && !item.removed);
           const relative = (seat - you.seat + 6) % 6;
           return (
             <div key={seat} className={`seat spot-${relative} ${player?.id === state.toActId ? "acting" : ""} ${player?.folded ? "folded" : ""}`}>
+              <SeatDrink kind={drinkForSeat(state.id, seat)} />
               {player ? (
                 <>
                   <div className="seat-cards">
@@ -494,6 +572,7 @@ function LiveTable({ session }: { session: Session }) {
           )}
         </div>
       </section>
+      </div>
 
       <HoleCards cards={you.hole} revealed={revealed} />
 
