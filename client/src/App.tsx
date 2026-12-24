@@ -95,7 +95,7 @@ function SeatDrink({ kind }: { kind: DrinkKind }) {
         {kind === "bottle" && (
           <>
             <path d="M19 6h10v10l4 6v32H15V22l4-6V6Z" fill="#5c3012" stroke="#f0d7a2" strokeWidth="1.3" />
-            <path d="M17 28h14v14H17z" fill="#e4c36a" />
+            <path d="M17 28h14v14H17z" fill="#8eb6ff" />
             <path d="M20 32h8" stroke="#6b3a16" strokeWidth="1.2" />
             <rect x="19" y="3" width="10" height="4" rx="0.8" fill="#d9c48a" />
             <path d="M18 24h3v26" stroke="#f6e2b0" strokeWidth="1" opacity="0.35" />
