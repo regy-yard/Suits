@@ -1,10 +1,16 @@
+"use client";
+
 import { FormEvent, PointerEvent, useEffect, useMemo, useRef, useState } from "react";
-import { money, signedMoney, type Card, type TableState } from "./types";
+import { chipMoney, chipsToDollarInput, dollarsToChips, money, signedMoney, type Card, type TableState } from "./types";
+
+const CHIPS_PER_DOLLAR = 100;
 
 type Session = { inviteToken: string; playerToken: string; hostToken?: string };
 
 const RANKS: Record<number, string> = { 11: "J", 12: "Q", 13: "K", 14: "A" };
 const SUITS: Record<Card["suit"], string> = { s: "♠", h: "♥", d: "♦", c: "♣" };
+const DRINK_KINDS = ["martini", "rocks", "pint", "bottle", "highball", "coupe"] as const;
+type DrinkKind = (typeof DRINK_KINDS)[number];
 
 function rankText(rank: number): string {
   return RANKS[rank] ?? String(rank);
@@ -28,6 +34,7 @@ function writeSession(session: Session) {
 }
 
 function inviteFromPath(): string | null {
+  if (typeof window === "undefined") return null;
   const match = window.location.pathname.match(/^\/t\/([^/]+)/);
   return match ? decodeURIComponent(match[1]) : null;
 }
@@ -43,13 +50,87 @@ async function api<T>(url: string, body?: unknown): Promise<T> {
   return data;
 }
 
+function drinkForSeat(tableId: string, seat: number): DrinkKind {
+  let hash = 2166136261;
+  const key = `${tableId}:${seat}`;
+  for (let i = 0; i < key.length; i += 1) {
+    hash ^= key.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return DRINK_KINDS[(hash >>> 0) % DRINK_KINDS.length];
+}
+
+function SeatDrink({ kind }: { kind: DrinkKind }) {
+  return (
+    <div className={`seat-drink drink-${kind}`} aria-hidden="true">
+      <span className="coaster" />
+      <svg className="drink-glass" viewBox="0 0 48 64">
+        {kind === "martini" && (
+          <>
+            <path d="M6 8h36L24 34 6 8Z" fill="#e7f6f4" stroke="#fffaf0" strokeWidth="1.6" />
+            <path d="M11 12h26L24 30 11 12Z" fill="#b7d7a4" />
+            <circle cx="24" cy="18" r="3" fill="#5d7a2e" />
+            <path d="M25.5 16.2c1.4-.2 2.2.8 1.6 1.8" stroke="#f0d7a2" strokeWidth="0.8" fill="none" />
+            <path d="M24 34v16" stroke="#fffaf0" strokeWidth="1.8" />
+            <path d="M14 52h20" stroke="#fffaf0" strokeWidth="2" strokeLinecap="round" />
+          </>
+        )}
+        {kind === "rocks" && (
+          <>
+            <path d="M10 16h28l-2.2 34H12.2L10 16Z" fill="#fffaf0" opacity="0.2" stroke="#fffaf0" strokeWidth="1.6" />
+            <path d="M13 28h22l-1.4 20H14.4L13 28Z" fill="#c56a1c" />
+            <rect x="17" y="31" width="8" height="8" rx="1.2" fill="#fffaf0" opacity="0.7" />
+            <rect x="24" y="34" width="7" height="7" rx="1.2" fill="#fffaf0" opacity="0.45" />
+            <path d="M30 18c4 1 5 5 2 8" stroke="#e0a24a" strokeWidth="1.8" fill="none" />
+          </>
+        )}
+        {kind === "pint" && (
+          <>
+            <path d="M12 8h24l-2.5 42H14.5L12 8Z" fill="#fffaf0" opacity="0.18" stroke="#fffaf0" strokeWidth="1.6" />
+            <path d="M15 24h18l-1.6 24H16.6L15 24Z" fill="#d4922a" />
+            <path d="M14 16h20c0 6-2 9-10 9s-10-3-10-9Z" fill="#f7f1e4" />
+            <path d="M18 12h4" stroke="#fffaf0" strokeWidth="1.4" strokeLinecap="round" opacity="0.7" />
+          </>
+        )}
+        {kind === "bottle" && (
+          <>
+            <path d="M19 6h10v10l4 6v32H15V22l4-6V6Z" fill="#5c3012" stroke="#f0d7a2" strokeWidth="1.3" />
+            <path d="M17 28h14v14H17z" fill="#8eb6ff" />
+            <path d="M20 32h8" stroke="#6b3a16" strokeWidth="1.2" />
+            <rect x="19" y="3" width="10" height="4" rx="0.8" fill="#d9c48a" />
+            <path d="M18 24h3v26" stroke="#f6e2b0" strokeWidth="1" opacity="0.35" />
+          </>
+        )}
+        {kind === "highball" && (
+          <>
+            <path d="M14 6h20v46H14V6Z" fill="#fffaf0" opacity="0.16" stroke="#fffaf0" strokeWidth="1.6" />
+            <path d="M16 20h16v30H16V20Z" fill="#e0b24a" />
+            <circle cx="28" cy="16" r="4.2" fill="#d5e7a0" stroke="#5d7a2e" strokeWidth="1" />
+            <path d="M30 6v28" stroke="#fffaf0" strokeWidth="1.4" />
+            <rect x="18" y="26" width="6" height="6" rx="1" fill="#fffaf0" opacity="0.45" />
+          </>
+        )}
+        {kind === "coupe" && (
+          <>
+            <path d="M6 12c0 13 7 20 18 20s18-7 18-20H6Z" fill="#f8d5dc" stroke="#fffaf0" strokeWidth="1.6" />
+            <path d="M10 15c1.5 9 6 14 14 14s12.5-5 14-14H10Z" fill="#c43b62" />
+            <circle cx="24" cy="18" r="2.4" fill="#6d1428" />
+            <path d="M24 32v16" stroke="#fffaf0" strokeWidth="1.8" />
+            <path d="M14 50h20" stroke="#fffaf0" strokeWidth="2" strokeLinecap="round" />
+          </>
+        )}
+      </svg>
+    </div>
+  );
+}
+
 function PlayingCard({ card, faceDown }: { card?: Card | null; faceDown?: boolean }) {
   if (faceDown || !card) return <div className="card back" aria-hidden="true" />;
   const red = card.suit === "h" || card.suit === "d";
   return (
     <div className={`card ${red ? "red" : "black"}`}>
-      <span>{rankText(card.rank)}</span>
-      <span>{SUITS[card.suit]}</span>
+      <span className="card-rank">{rankText(card.rank)}</span>
+      <span className="card-suit">{SUITS[card.suit]}</span>
     </div>
   );
 }
@@ -85,22 +166,24 @@ function HoleCards({ cards, revealed }: { cards: Card[]; revealed: boolean }) {
   );
 }
 
-export function App() {
-  const [invite, setInvite] = useState<string | null>(inviteFromPath());
-  const [session, setSession] = useState<Session | null>(() => {
-    const current = inviteFromPath();
-    return current ? readSession(current) : null;
-  });
+export function App({ initialInvite = null }: { initialInvite?: string | null }) {
+  const [invite, setInvite] = useState<string | null>(initialInvite);
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(initialInvite === null);
 
   useEffect(() => {
+    const current = inviteFromPath() ?? initialInvite;
+    setInvite(current);
+    setSession(current ? readSession(current) : null);
+    setReady(true);
     const onPop = () => {
-      const current = inviteFromPath();
-      setInvite(current);
-      setSession(current ? readSession(current) : null);
+      const next = inviteFromPath();
+      setInvite(next);
+      setSession(next ? readSession(next) : null);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  }, [initialInvite]);
 
   const openTable = (next: Session) => {
     writeSession(next);
@@ -109,6 +192,7 @@ export function App() {
     setSession(next);
   };
 
+  if (!ready) return <main className="shell">Opening table…</main>;
   if (!invite) return <Home onOpen={openTable} />;
   return <TableScreen invite={invite} session={session} onJoined={openTable} />;
 }
@@ -120,7 +204,7 @@ function Home({ onOpen }: { onOpen: (session: Session) => void }) {
       <header className="brand">
         <p className="eyebrow">Private table</p>
         <h1>Suits</h1>
-        <p>Texas Hold&apos;em for a phone or a laptop. No accounts. The invite stays with the table.</p>
+        <p>A private cash game. No accounts. Share the invite, sit down, and play.</p>
       </header>
       <div className="tabs">
         <button className={mode === "create" ? "on" : ""} onClick={() => setMode("create")}>
@@ -139,22 +223,19 @@ function CreateForm({ onOpen }: { onOpen: (session: Session) => void }) {
   const [name, setName] = useState("Friday table");
   const [hostName, setHostName] = useState("");
   const [buyIn, setBuyIn] = useState("20");
-  const [chipsPerDollar, setChipsPerDollar] = useState("100");
-  const [startingStack, setStartingStack] = useState("2000");
-  const [smallBlind, setSmallBlind] = useState("10");
-  const [bigBlind, setBigBlind] = useState("20");
+  const [startingStack, setStartingStack] = useState("20.00");
+  const [smallBlind, setSmallBlind] = useState("0.10");
+  const [bigBlind, setBigBlind] = useState("0.20");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const syncFromBuyIn = (value: string, chipsValue = chipsPerDollar) => {
+  const syncFromBuyIn = (value: string) => {
     const dollars = Number(value);
-    const chips = Number(chipsValue);
-    if (!Number.isFinite(dollars) || dollars <= 0 || !Number.isFinite(chips) || chips <= 0) return;
-    const stack = Math.round(dollars * chips);
-    const big = Math.max(2, Math.round(dollars));
-    setStartingStack(String(stack));
-    setBigBlind(String(big));
-    setSmallBlind(String(Math.max(1, Math.floor(big / 2))));
+    if (!Number.isFinite(dollars) || dollars <= 0) return;
+    const big = Math.max(0.02, Math.round(dollars) / 100);
+    setStartingStack(dollars.toFixed(2));
+    setBigBlind(big.toFixed(2));
+    setSmallBlind((Math.max(0.01, Math.floor(big * 50) / 100)).toFixed(2));
   };
 
   const submit = async (event: FormEvent) => {
@@ -166,10 +247,10 @@ function CreateForm({ onOpen }: { onOpen: (session: Session) => void }) {
         name,
         hostName,
         buyInDollars: Number(buyIn),
-        chipsPerDollar: Number(chipsPerDollar),
-        startingStack: Number(startingStack),
-        smallBlind: Number(smallBlind),
-        bigBlind: Number(bigBlind),
+        chipsPerDollar: CHIPS_PER_DOLLAR,
+        startingStack: dollarsToChips(Number(startingStack), CHIPS_PER_DOLLAR),
+        smallBlind: dollarsToChips(Number(smallBlind), CHIPS_PER_DOLLAR),
+        bigBlind: dollarsToChips(Number(bigBlind), CHIPS_PER_DOLLAR),
       });
       onOpen(created);
     } catch (err) {
@@ -189,52 +270,41 @@ function CreateForm({ onOpen }: { onOpen: (session: Session) => void }) {
         Your display name
         <input value={hostName} onChange={(event) => setHostName(event.target.value)} maxLength={20} required />
       </label>
-      <label>
-        Buy-in (dollars)
-        <input
-          inputMode="decimal"
-          value={buyIn}
-          onChange={(event) => {
-            setBuyIn(event.target.value);
-            syncFromBuyIn(event.target.value);
-          }}
-          required
-        />
-      </label>
       <div className="grid-2">
         <label>
-          Chips per $1
+          Buy-in (dollars)
           <input
-            inputMode="numeric"
-            value={chipsPerDollar}
+            inputMode="decimal"
+            value={buyIn}
             onChange={(event) => {
-              setChipsPerDollar(event.target.value);
-              syncFromBuyIn(buyIn, event.target.value);
+              setBuyIn(event.target.value);
+              syncFromBuyIn(event.target.value);
             }}
+            required
           />
         </label>
         <label>
-          Starting stack
-          <input inputMode="numeric" value={startingStack} onChange={(event) => setStartingStack(event.target.value)} />
+          Starting stack (dollars)
+          <input inputMode="decimal" value={startingStack} onChange={(event) => setStartingStack(event.target.value)} />
         </label>
         <label>
-          Small blind
-          <input inputMode="numeric" value={smallBlind} onChange={(event) => setSmallBlind(event.target.value)} />
+          Small blind (dollars)
+          <input inputMode="decimal" value={smallBlind} onChange={(event) => setSmallBlind(event.target.value)} />
         </label>
         <label>
-          Big blind
+          Big blind (dollars)
           <input
-            inputMode="numeric"
+            inputMode="decimal"
             value={bigBlind}
             onChange={(event) => {
               setBigBlind(event.target.value);
               const big = Number(event.target.value);
-              if (Number.isFinite(big)) setSmallBlind(String(Math.max(1, Math.floor(big / 2))));
+              if (Number.isFinite(big) && big > 0) setSmallBlind((Math.max(0.01, big / 2)).toFixed(2));
             }}
           />
         </label>
       </div>
-      <p className="hint">Default is 100 chips per $1, big blind of 1 chip per $1, small blind half of that. You can change these before the first hand.</p>
+      <p className="hint">A buy-in puts that same dollar amount on the table. Default blinds are 0.5% and 1% of the buy-in. You can change these before the first hand.</p>
       {error && <p className="error">{error}</p>}
       <button className="primary" disabled={busy}>
         {busy ? "Opening…" : "Create table"}
@@ -351,55 +421,51 @@ function LiveTable({ session }: { session: Session }) {
   const [host, setHost] = useState(Boolean(session.hostToken));
   const [error, setError] = useState("");
   const [raiseTo, setRaiseTo] = useState(0);
-  const socketRef = useRef<WebSocket | null>(null);
   const [now, setNow] = useState(Date.now());
   const [copied, setCopied] = useState(false);
   const offsetRef = useRef(0);
+  const busyRef = useRef(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now() + offsetRef.current), 250);
     return () => window.clearInterval(timer);
   }, []);
 
+  const applyPlay = (message: { state?: TableState; host?: boolean; error?: string }) => {
+    if (message.error) {
+      setError(message.error);
+      return;
+    }
+    if (!message.state) return;
+    offsetRef.current = message.state.serverNow - Date.now();
+    setHost(Boolean(message.host));
+    setState(message.state);
+  };
+
   useEffect(() => {
     let closed = false;
-    let retry: number | undefined;
-    const connect = () => {
-      const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-      const socket = new WebSocket(`${protocol}://${window.location.host}/ws`);
-      socketRef.current = socket;
-      socket.addEventListener("open", () => {
-        socket.send(
-          JSON.stringify({
-            type: "hello",
-            inviteToken: session.inviteToken,
-            playerToken: session.playerToken,
-            hostToken: session.hostToken,
-          }),
-        );
-      });
-      socket.addEventListener("message", (event) => {
-        const message = JSON.parse(String(event.data)) as { type: string; state?: TableState; host?: boolean; error?: string };
-        if (message.type === "welcome" && message.state) {
-          offsetRef.current = message.state.serverNow - Date.now();
-          setHost(Boolean(message.host));
-          setState(message.state);
-        } else if (message.type === "state" && message.state) {
-          offsetRef.current = message.state.serverNow - Date.now();
-          setState(message.state);
-        } else if (message.type === "error") {
-          setError(message.error || "Something went wrong");
-        }
-      });
-      socket.addEventListener("close", () => {
-        if (!closed) retry = window.setTimeout(connect, 800);
-      });
+    const sync = async () => {
+      if (closed || busyRef.current) return;
+      busyRef.current = true;
+      try {
+        const message = await api<{ state?: TableState; host?: boolean; error?: string }>("/api/play", {
+          type: "sync",
+          inviteToken: session.inviteToken,
+          playerToken: session.playerToken,
+          hostToken: session.hostToken,
+        });
+        if (!closed) applyPlay(message);
+      } catch (err) {
+        if (!closed) setError(err instanceof Error ? err.message : "Could not reach the table");
+      } finally {
+        busyRef.current = false;
+      }
     };
-    connect();
+    void sync();
+    const timer = window.setInterval(() => void sync(), 500);
     return () => {
       closed = true;
-      if (retry) window.clearTimeout(retry);
-      socketRef.current?.close();
+      window.clearInterval(timer);
     };
   }, [session.inviteToken, session.playerToken, session.hostToken]);
 
@@ -409,7 +475,18 @@ function LiveTable({ session }: { session: Session }) {
 
   const send = (payload: Record<string, unknown>) => {
     setError("");
-    socketRef.current?.send(JSON.stringify({ ...payload, hostToken: session.hostToken }));
+    busyRef.current = true;
+    void api<{ state?: TableState; host?: boolean; error?: string }>("/api/play", {
+      ...payload,
+      inviteToken: session.inviteToken,
+      playerToken: session.playerToken,
+      hostToken: session.hostToken,
+    })
+      .then(applyPlay)
+      .catch((err: Error) => setError(err.message))
+      .finally(() => {
+        busyRef.current = false;
+      });
   };
 
   if (!state || !state.you) return <main className="shell">Taking your seat…</main>;
@@ -427,7 +504,7 @@ function LiveTable({ session }: { session: Session }) {
         <div>
           <strong>{state.name}</strong>
           <span>
-            {state.code} · {money(state.buyInCents)} · {state.smallBlind}/{state.bigBlind}
+            {state.code} · {money(state.buyInCents)} · {chipMoney(state.smallBlind, state.chipsPerDollar)}/{chipMoney(state.bigBlind, state.chipsPerDollar)}
           </span>
         </div>
         <button
@@ -440,15 +517,18 @@ function LiveTable({ session }: { session: Session }) {
         </button>
       </header>
       <p className="invite-line">
-        Code {state.code} · {window.location.href}
+        <span className="code-pill">{state.code}</span>
+        <span className="invite-url">{window.location.href}</span>
       </p>
 
+      <div className="table-rail">
       <section className="felt" aria-label="Poker table">
         {Array.from({ length: 6 }, (_, seat) => {
           const player = state.players.find((item) => item.seat === seat && !item.removed);
           const relative = (seat - you.seat + 6) % 6;
           return (
             <div key={seat} className={`seat spot-${relative} ${player?.id === state.toActId ? "acting" : ""} ${player?.folded ? "folded" : ""}`}>
+              <SeatDrink kind={drinkForSeat(state.id, seat)} />
               {player ? (
                 <>
                   <div className="seat-cards">
@@ -462,10 +542,10 @@ function LiveTable({ session }: { session: Session }) {
                       {player.isHost ? " · host" : ""}
                       {state.buttonSeat === player.seat ? " · D" : ""}
                     </span>
-                    <span>{player.chips.toLocaleString()}</span>
+                    <span>{chipMoney(player.chips, state.chipsPerDollar)}</span>
                     <span className="meta">
                       {player.sittingOut ? "Sitting out" : player.folded && player.inHand ? "Folded" : player.allIn ? "All-in" : player.connected ? "" : "Away"}
-                      {player.streetBet > 0 ? ` · bet ${player.streetBet}` : ""}
+                      {player.streetBet > 0 ? ` · bet ${chipMoney(player.streetBet, state.chipsPerDollar)}` : ""}
                       {player.handName ? ` · ${player.handName}` : ""}
                     </span>
                   </div>
@@ -483,7 +563,7 @@ function LiveTable({ session }: { session: Session }) {
         })}
 
         <div className="middle">
-          <p className="pot">Pot {state.pot.toLocaleString()}</p>
+          <p className="pot">Pot {chipMoney(state.pot, state.chipsPerDollar)}</p>
           <div className="board">
             {state.community.map((card, index) => (
               <PlayingCard key={index} card={card} />
@@ -499,12 +579,13 @@ function LiveTable({ session }: { session: Session }) {
           {state.result && state.phase === "between" && (
             <p className="result">
               {state.result.pots
-                .flatMap((pot) => pot.winners.map((winner) => `${winner.name} wins ${winner.amount}${winner.handName ? ` with ${winner.handName}` : ""}`))
+                .flatMap((pot) => pot.winners.map((winner) => `${winner.name} wins ${chipMoney(winner.amount, state.chipsPerDollar)}${winner.handName ? ` with ${winner.handName}` : ""}`))
                 .join(" · ")}
             </p>
           )}
         </div>
       </section>
+      </div>
 
       <HoleCards cards={you.hole} revealed={revealed} />
 
@@ -517,7 +598,7 @@ function LiveTable({ session }: { session: Session }) {
             </button>
           ) : (
             <button className="primary" onClick={() => send({ type: "action", action: { type: "call" } })}>
-              Call {state.legal.callAmount}
+              Call {chipMoney(state.legal.callAmount, state.chipsPerDollar)}
             </button>
           )}
           {state.legal.canRaise && (
@@ -530,7 +611,7 @@ function LiveTable({ session }: { session: Session }) {
                 onChange={(event) => setRaiseTo(Number(event.target.value))}
               />
               <button onClick={() => send({ type: "action", action: { type: "raise", to: raiseTo } })}>
-                {state.legal.label === "bet" ? "Bet" : "Raise"} {raiseTo}
+                {state.legal.label === "bet" ? "Bet" : "Raise"} {chipMoney(raiseTo, state.chipsPerDollar)}
               </button>
             </div>
           )}
@@ -541,8 +622,8 @@ function LiveTable({ session }: { session: Session }) {
       <section className="dock">
         {error && <p className="error">{error}</p>}
         <p>
-          You have {you.chips.toLocaleString()} chips
-          {state.legal && !state.legal.check ? ` · ${state.legal.callAmount} to call` : ""}
+          You have {chipMoney(you.chips, state.chipsPerDollar)}
+          {state.legal && !state.legal.check ? ` · ${chipMoney(state.legal.callAmount, state.chipsPerDollar)} to call` : ""}
         </p>
         {state.phase !== "hand" && (
           <div className="row">
@@ -556,7 +637,7 @@ function LiveTable({ session }: { session: Session }) {
           <ul className="ledger">
             {state.ledger.map((entry) => (
               <li key={entry.id}>
-                {entry.name} · {entry.kind === "buyin" ? "Buy-in" : "Rebuy"} · {money(entry.dollarsCents)} · {entry.chips} chips
+                {entry.name} · {entry.kind === "buyin" ? "Buy-in" : "Rebuy"} · {money(entry.dollarsCents)}
               </li>
             ))}
           </ul>
@@ -575,10 +656,9 @@ function LiveTable({ session }: { session: Session }) {
 }
 
 function HostTools({ state, send }: { state: TableState; send: (payload: Record<string, unknown>) => void }) {
-  const [smallBlind, setSmallBlind] = useState(String(state.smallBlind));
-  const [bigBlind, setBigBlind] = useState(String(state.bigBlind));
-  const [stack, setStack] = useState(String(state.startingStack));
-  const [chips, setChips] = useState(String(state.chipsPerDollar));
+  const [smallBlind, setSmallBlind] = useState(chipsToDollarInput(state.smallBlind, state.chipsPerDollar));
+  const [bigBlind, setBigBlind] = useState(chipsToDollarInput(state.bigBlind, state.chipsPerDollar));
+  const [stack, setStack] = useState(chipsToDollarInput(state.startingStack, state.chipsPerDollar));
   const seated = state.players.filter((player) => !player.removed && !player.sittingOut && player.chips > 0).length;
 
   return (
@@ -603,48 +683,53 @@ function HostTools({ state, send }: { state: TableState; send: (payload: Record<
       {state.phase === "lobby" && (
         <div className="grid-2">
           <label>
-            Chips per $1
-            <input value={chips} onChange={(event) => setChips(event.target.value)} />
+            Starting stack (dollars)
+            <input inputMode="decimal" value={stack} onChange={(event) => setStack(event.target.value)} />
           </label>
           <label>
-            Starting stack
-            <input value={stack} onChange={(event) => setStack(event.target.value)} />
+            Small blind (dollars)
+            <input inputMode="decimal" value={smallBlind} onChange={(event) => setSmallBlind(event.target.value)} />
           </label>
           <label>
-            Small blind
-            <input value={smallBlind} onChange={(event) => setSmallBlind(event.target.value)} />
-          </label>
-          <label>
-            Big blind
-            <input value={bigBlind} onChange={(event) => setBigBlind(event.target.value)} />
+            Big blind (dollars)
+            <input inputMode="decimal" value={bigBlind} onChange={(event) => setBigBlind(event.target.value)} />
           </label>
           <button
             onClick={() =>
               send({
                 type: "host",
                 command: "settings",
-                chipsPerDollar: Number(chips),
-                startingStack: Number(stack),
-                smallBlind: Number(smallBlind),
-                bigBlind: Number(bigBlind),
+                chipsPerDollar: state.chipsPerDollar,
+                startingStack: dollarsToChips(Number(stack), state.chipsPerDollar),
+                smallBlind: dollarsToChips(Number(smallBlind), state.chipsPerDollar),
+                bigBlind: dollarsToChips(Number(bigBlind), state.chipsPerDollar),
               })
             }
           >
-            Save chips and blinds
+            Save stack and blinds
           </button>
         </div>
       )}
       {state.phase === "between" && (
         <div className="row">
           <label>
-            Small blind
-            <input value={smallBlind} onChange={(event) => setSmallBlind(event.target.value)} />
+            Small blind (dollars)
+            <input inputMode="decimal" value={smallBlind} onChange={(event) => setSmallBlind(event.target.value)} />
           </label>
           <label>
-            Big blind
-            <input value={bigBlind} onChange={(event) => setBigBlind(event.target.value)} />
+            Big blind (dollars)
+            <input inputMode="decimal" value={bigBlind} onChange={(event) => setBigBlind(event.target.value)} />
           </label>
-          <button onClick={() => send({ type: "host", command: "blinds", smallBlind: Number(smallBlind), bigBlind: Number(bigBlind) })}>
+          <button
+            onClick={() =>
+              send({
+                type: "host",
+                command: "blinds",
+                smallBlind: dollarsToChips(Number(smallBlind), state.chipsPerDollar),
+                bigBlind: dollarsToChips(Number(bigBlind), state.chipsPerDollar),
+              })
+            }
+          >
             Update blinds
           </button>
         </div>
@@ -670,7 +755,7 @@ function SettleUp({ state }: { state: TableState }) {
               <th>Player</th>
               <th>Buy-ins</th>
               <th>In</th>
-              <th>Chips</th>
+              <th>Stack</th>
               <th>Cash</th>
               <th>Net</th>
             </tr>
@@ -681,7 +766,7 @@ function SettleUp({ state }: { state: TableState }) {
                 <td>{row.name}</td>
                 <td>{row.buyInCount}</td>
                 <td>{money(row.dollarsInCents)}</td>
-                <td>{row.chips.toLocaleString()}</td>
+                <td>{chipMoney(row.chips, state.chipsPerDollar)}</td>
                 <td>{money(row.cashCents)}</td>
                 <td>{signedMoney(row.netCents)}</td>
               </tr>

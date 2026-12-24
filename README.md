@@ -11,9 +11,9 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173). The Vite dev server proxies the table server on port 3000.
+Open [http://localhost:3000](http://localhost:3000).
 
-For a single process:
+For a production build:
 
 ```bash
 npm run build
@@ -24,7 +24,7 @@ Then open [http://localhost:3000](http://localhost:3000).
 
 ## Play
 
-1. Host a table with a display name and a dollar buy-in. The default is 100 chips per $1, with the big blind equal to 1 chip per $1.
+1. Host a table with a display name and a dollar buy-in. A $50 buy-in puts $50.00 on the table. The default big blind is 1% of the buy-in, and the small blind is half of that.
 2. Share the invite link or the table code. Friends enter a display name and sit. The table has 6 seats.
 3. The host starts when at least 2 players are seated.
 4. Hole cards stay face down. Hold to peek, and release to hide them.

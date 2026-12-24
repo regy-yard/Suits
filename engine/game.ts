@@ -1,6 +1,6 @@
 import { freshDeck, shuffle, type Card } from "./cards.ts";
 import { bestHand, compareScore, type HandScore } from "./hand.ts";
-import { defaultBlinds, defaultStack, dollarsToCents, settleSession, type Payment, type SettleRow } from "./money.ts";
+import { defaultBlinds, defaultStack, dollarsToCents, formatChips, settleSession, type Payment, type SettleRow } from "./money.ts";
 
 export const SEAT_COUNT = 6;
 export const ACTION_MS = 30_000;
@@ -176,7 +176,7 @@ export function createTable(input: {
   const chipsPerDollar = input.chipsPerDollar ?? 100;
   if (!Number.isInteger(chipsPerDollar) || chipsPerDollar <= 0) throw new Error("Chips per dollar must be a positive whole number");
   const startingStack = input.startingStack ?? defaultStack(buyInCents, chipsPerDollar);
-  const blinds = defaultBlinds(buyInCents);
+  const blinds = defaultBlinds(buyInCents, chipsPerDollar);
   const bigBlind = input.bigBlind ?? blinds.bigBlind;
   const smallBlind = input.smallBlind ?? blinds.smallBlind;
   assertSettings(startingStack, smallBlind, bigBlind, chipsPerDollar);
@@ -324,7 +324,7 @@ export function updateSettings(
     const count = table.ledger.filter((entry) => entry.playerId === player.id).length;
     player.chips = count * startingStack;
   }
-  log(table, `Table set to ${startingStack} chips, blinds ${smallBlind}/${bigBlind}`);
+  log(table, `Table set to ${formatChips(startingStack, chipsPerDollar)}, blinds ${formatChips(smallBlind, chipsPerDollar)}/${formatChips(bigBlind, chipsPerDollar)}`);
 }
 
 export function updateBlinds(table: Table, smallBlind: number, bigBlind: number) {
@@ -333,7 +333,7 @@ export function updateBlinds(table: Table, smallBlind: number, bigBlind: number)
   assertSettings(table.startingStack, smallBlind, bigBlind, table.chipsPerDollar);
   table.smallBlind = smallBlind;
   table.bigBlind = bigBlind;
-  log(table, `Blinds are now ${smallBlind}/${bigBlind}`);
+  log(table, `Blinds are now ${formatChips(smallBlind, table.chipsPerDollar)}/${formatChips(bigBlind, table.chipsPerDollar)}`);
 }
 
 export function rebuy(table: Table, playerId: string, now = Date.now()) {
@@ -489,7 +489,7 @@ function beginHand(table: Table, randomInt: RandomInt, now: number) {
   }
 
   const first = headsUp ? button : nextPlayer(table, big.seat, (player) => player.inHand);
-  log(table, `Hand ${table.handNumber}. Blinds ${table.smallBlind}/${table.bigBlind}`);
+  log(table, `Hand ${table.handNumber}. Blinds ${formatChips(table.smallBlind, table.chipsPerDollar)}/${formatChips(table.bigBlind, table.chipsPerDollar)}`);
   setActor(table, first, now);
   if (!table.toActId) runOutAndShow(table);
 }
@@ -500,7 +500,7 @@ function postBlind(table: Table, player: Player, amount: number) {
   player.streetBet += paid;
   player.committed += paid;
   if (player.chips === 0) player.allIn = true;
-  log(table, `${player.name} posts ${paid}`);
+  log(table, `${player.name} posts ${formatChips(paid, table.chipsPerDollar)}`);
 }
 
 function setActor(table: Table, player: Player | null, now: number) {
@@ -581,7 +581,7 @@ export function applyAction(table: Table, playerId: string, action: Action, now 
     putChips(player, legal.callAmount);
     player.hasActed = true;
     player.actedAtBet = table.currentBet;
-    log(table, player.allIn ? `${player.name} calls all-in ${legal.callAmount}` : `${player.name} calls ${legal.callAmount}`);
+    log(table, player.allIn ? `${player.name} calls all-in ${formatChips(legal.callAmount, table.chipsPerDollar)}` : `${player.name} calls ${formatChips(legal.callAmount, table.chipsPerDollar)}`);
   } else if (action.type === "allin") {
     const to = player.streetBet + player.chips;
     applyRaiseOrCallAllIn(table, player, to, legal);
@@ -605,7 +605,7 @@ function applyRaiseOrCallAllIn(table: Table, player: Player, to: number, legal: 
     putChips(player, amount);
     player.hasActed = true;
     player.actedAtBet = table.currentBet;
-    log(table, `${player.name} is all-in for ${player.streetBet}`);
+    log(table, `${player.name} is all-in for ${formatChips(player.streetBet, table.chipsPerDollar)}`);
     return;
   }
   if (!legal.canRaise && to > table.currentBet) {
@@ -632,7 +632,7 @@ function applyRaiseTo(table: Table, player: Player, to: number) {
   player.hasActed = true;
   player.actedAtBet = table.currentBet;
   const verb = previous === 0 ? "bets" : "raises to";
-  log(table, `${player.name} ${verb} ${table.currentBet}${player.allIn ? " and is all-in" : ""}`);
+  log(table, `${player.name} ${verb} ${formatChips(table.currentBet, table.chipsPerDollar)}${player.allIn ? " and is all-in" : ""}`);
 }
 
 function putChips(player: Player, amount: number) {
@@ -756,7 +756,7 @@ function returnUncalled(table: Table) {
   player.committed -= refund;
   player.streetBet = Math.max(0, player.streetBet - refund);
   if (player.chips > 0) player.allIn = false;
-  log(table, `${player.name} takes back ${refund} uncalled`);
+  log(table, `${player.name} takes back ${formatChips(refund, table.chipsPerDollar)} uncalled`);
 }
 
 function finishHand(table: Table, showdown: boolean, now = Date.now()) {
@@ -809,7 +809,7 @@ function finishHand(table: Table, showdown: boolean, now = Date.now()) {
     }
     resultPots.push({ amount: pot.amount, winners: awarded });
     const names = awarded.map((winner) => `${winner.name} ${winner.amount}`).join(", ");
-    log(table, `Pot ${pot.amount}: ${names}`);
+    log(table, `Pot ${formatChips(pot.amount, table.chipsPerDollar)}: ${names}`);
   }
 
   // Return any chips that were not awarded because a pot had no eligible winner.

@@ -11,8 +11,20 @@ export function formatDollars(cents: number): string {
   return `${sign}$${(Math.abs(cents) / 100).toFixed(2)}`;
 }
 
-export function defaultBlinds(buyInCents: number): { smallBlind: number; bigBlind: number } {
-  const bigBlind = Math.max(2, Math.round(buyInCents / 100));
+export function chipsToCents(chips: number, chipsPerDollar: number): number {
+  return Math.round((chips * 100) / chipsPerDollar);
+}
+
+export function dollarsToChips(dollars: number, chipsPerDollar: number): number {
+  return Math.round(dollars * chipsPerDollar);
+}
+
+export function formatChips(chips: number, chipsPerDollar: number): string {
+  return formatDollars(chipsToCents(chips, chipsPerDollar));
+}
+
+export function defaultBlinds(buyInCents: number, chipsPerDollar = 100): { smallBlind: number; bigBlind: number } {
+  const bigBlind = Math.max(2, Math.round((buyInCents / 100) * (chipsPerDollar / 100)));
   const smallBlind = Math.max(1, Math.floor(bigBlind / 2));
   return { smallBlind, bigBlind };
 }
