@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import { parseCard } from "./cards.ts";
 import { bestHand, compareScore, scoreFive } from "./hand.ts";
-import { settleSession } from "./money.ts";
+import { defaultBlinds, defaultStack, formatChips, settleSession } from "./money.ts";
 import {
   applyAction,
   buildPots,
@@ -43,6 +43,16 @@ describe("hand ranking", () => {
   it("picks the best five from seven cards", () => {
     const score = bestHand(["Ah", "Kh", "Qh", "Jh", "Th", "2c", "3d"].map(parseCard));
     assert.equal(score.name, "Royal flush");
+  });
+});
+
+describe("buy-in amounts", () => {
+  it("puts the buy-in on the table in dollars", () => {
+    assert.equal(defaultStack(5000, 100), 5000);
+    assert.equal(formatChips(5000, 100), "$50.00");
+    assert.deepEqual(defaultBlinds(5000, 100), { smallBlind: 25, bigBlind: 50 });
+    assert.equal(formatChips(25, 100), "$0.25");
+    assert.equal(formatChips(50, 100), "$0.50");
   });
 });
 

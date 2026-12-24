@@ -1,5 +1,7 @@
 import { FormEvent, PointerEvent, useEffect, useMemo, useRef, useState } from "react";
-import { money, signedMoney, type Card, type TableState } from "./types";
+import { chipMoney, chipsToDollarInput, dollarsToChips, money, signedMoney, type Card, type TableState } from "./types";
+
+const CHIPS_PER_DOLLAR = 100;
 
 type Session = { inviteToken: string; playerToken: string; hostToken?: string };
 
@@ -120,7 +122,7 @@ function Home({ onOpen }: { onOpen: (session: Session) => void }) {
       <header className="brand">
         <p className="eyebrow">Private table</p>
         <h1>Suits</h1>
-        <p>Hold&apos;em after dark. No accounts. Share the invite, sit down, and play.</p>
+        <p>A private cash game. No accounts. Share the invite, sit down, and play.</p>
       </header>
       <div className="tabs">
         <button className={mode === "create" ? "on" : ""} onClick={() => setMode("create")}>
@@ -139,22 +141,19 @@ function CreateForm({ onOpen }: { onOpen: (session: Session) => void }) {
   const [name, setName] = useState("Friday table");
   const [hostName, setHostName] = useState("");
   const [buyIn, setBuyIn] = useState("20");
-  const [chipsPerDollar, setChipsPerDollar] = useState("100");
-  const [startingStack, setStartingStack] = useState("2000");
-  const [smallBlind, setSmallBlind] = useState("10");
-  const [bigBlind, setBigBlind] = useState("20");
+  const [startingStack, setStartingStack] = useState("20.00");
+  const [smallBlind, setSmallBlind] = useState("0.10");
+  const [bigBlind, setBigBlind] = useState("0.20");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const syncFromBuyIn = (value: string, chipsValue = chipsPerDollar) => {
+  const syncFromBuyIn = (value: string) => {
     const dollars = Number(value);
-    const chips = Number(chipsValue);
-    if (!Number.isFinite(dollars) || dollars <= 0 || !Number.isFinite(chips) || chips <= 0) return;
-    const stack = Math.round(dollars * chips);
-    const big = Math.max(2, Math.round(dollars));
-    setStartingStack(String(stack));
-    setBigBlind(String(big));
-    setSmallBlind(String(Math.max(1, Math.floor(big / 2))));
+    if (!Number.isFinite(dollars) || dollars <= 0) return;
+    const big = Math.max(0.02, Math.round(dollars) / 100);
+    setStartingStack(dollars.toFixed(2));
+    setBigBlind(big.toFixed(2));
+    setSmallBlind((Math.max(0.01, Math.floor(big * 50) / 100)).toFixed(2));
   };
 
   const submit = async (event: FormEvent) => {
@@ -166,10 +165,10 @@ function CreateForm({ onOpen }: { onOpen: (session: Session) => void }) {
         name,
         hostName,
         buyInDollars: Number(buyIn),
-        chipsPerDollar: Number(chipsPerDollar),
-        startingStack: Number(startingStack),
-        smallBlind: Number(smallBlind),
-        bigBlind: Number(bigBlind),
+        chipsPerDollar: CHIPS_PER_DOLLAR,
+        startingStack: dollarsToChips(Number(startingStack), CHIPS_PER_DOLLAR),
+        smallBlind: dollarsToChips(Number(smallBlind), CHIPS_PER_DOLLAR),
+        bigBlind: dollarsToChips(Number(bigBlind), CHIPS_PER_DOLLAR),
       });
       onOpen(created);
     } catch (err) {
@@ -189,52 +188,41 @@ function CreateForm({ onOpen }: { onOpen: (session: Session) => void }) {
         Your display name
         <input value={hostName} onChange={(event) => setHostName(event.target.value)} maxLength={20} required />
       </label>
-      <label>
-        Buy-in (dollars)
-        <input
-          inputMode="decimal"
-          value={buyIn}
-          onChange={(event) => {
-            setBuyIn(event.target.value);
-            syncFromBuyIn(event.target.value);
-          }}
-          required
-        />
-      </label>
       <div className="grid-2">
         <label>
-          Chips per $1
+          Buy-in (dollars)
           <input
-            inputMode="numeric"
-            value={chipsPerDollar}
+            inputMode="decimal"
+            value={buyIn}
             onChange={(event) => {
-              setChipsPerDollar(event.target.value);
-              syncFromBuyIn(buyIn, event.target.value);
+              setBuyIn(event.target.value);
+              syncFromBuyIn(event.target.value);
             }}
+            required
           />
         </label>
         <label>
-          Starting stack
-          <input inputMode="numeric" value={startingStack} onChange={(event) => setStartingStack(event.target.value)} />
+          Starting stack (dollars)
+          <input inputMode="decimal" value={startingStack} onChange={(event) => setStartingStack(event.target.value)} />
         </label>
         <label>
-          Small blind
-          <input inputMode="numeric" value={smallBlind} onChange={(event) => setSmallBlind(event.target.value)} />
+          Small blind (dollars)
+          <input inputMode="decimal" value={smallBlind} onChange={(event) => setSmallBlind(event.target.value)} />
         </label>
         <label>
-          Big blind
+          Big blind (dollars)
           <input
-            inputMode="numeric"
+            inputMode="decimal"
             value={bigBlind}
             onChange={(event) => {
               setBigBlind(event.target.value);
               const big = Number(event.target.value);
-              if (Number.isFinite(big)) setSmallBlind(String(Math.max(1, Math.floor(big / 2))));
+              if (Number.isFinite(big) && big > 0) setSmallBlind((Math.max(0.01, big / 2)).toFixed(2));
             }}
           />
         </label>
       </div>
-      <p className="hint">Default is 100 chips per $1, big blind of 1 chip per $1, small blind half of that. You can change these before the first hand.</p>
+      <p className="hint">A buy-in puts that same dollar amount on the table. Default blinds are 0.5% and 1% of the buy-in. You can change these before the first hand.</p>
       {error && <p className="error">{error}</p>}
       <button className="primary" disabled={busy}>
         {busy ? "Opening…" : "Create table"}
@@ -427,7 +415,7 @@ function LiveTable({ session }: { session: Session }) {
         <div>
           <strong>{state.name}</strong>
           <span>
-            {state.code} · {money(state.buyInCents)} · {state.smallBlind}/{state.bigBlind}
+            {state.code} · {money(state.buyInCents)} · {chipMoney(state.smallBlind, state.chipsPerDollar)}/{chipMoney(state.bigBlind, state.chipsPerDollar)}
           </span>
         </div>
         <button
@@ -463,10 +451,10 @@ function LiveTable({ session }: { session: Session }) {
                       {player.isHost ? " · host" : ""}
                       {state.buttonSeat === player.seat ? " · D" : ""}
                     </span>
-                    <span>{player.chips.toLocaleString()}</span>
+                    <span>{chipMoney(player.chips, state.chipsPerDollar)}</span>
                     <span className="meta">
                       {player.sittingOut ? "Sitting out" : player.folded && player.inHand ? "Folded" : player.allIn ? "All-in" : player.connected ? "" : "Away"}
-                      {player.streetBet > 0 ? ` · bet ${player.streetBet}` : ""}
+                      {player.streetBet > 0 ? ` · bet ${chipMoney(player.streetBet, state.chipsPerDollar)}` : ""}
                       {player.handName ? ` · ${player.handName}` : ""}
                     </span>
                   </div>
@@ -484,7 +472,7 @@ function LiveTable({ session }: { session: Session }) {
         })}
 
         <div className="middle">
-          <p className="pot">Pot {state.pot.toLocaleString()}</p>
+          <p className="pot">Pot {chipMoney(state.pot, state.chipsPerDollar)}</p>
           <div className="board">
             {state.community.map((card, index) => (
               <PlayingCard key={index} card={card} />
@@ -500,7 +488,7 @@ function LiveTable({ session }: { session: Session }) {
           {state.result && state.phase === "between" && (
             <p className="result">
               {state.result.pots
-                .flatMap((pot) => pot.winners.map((winner) => `${winner.name} wins ${winner.amount}${winner.handName ? ` with ${winner.handName}` : ""}`))
+                .flatMap((pot) => pot.winners.map((winner) => `${winner.name} wins ${chipMoney(winner.amount, state.chipsPerDollar)}${winner.handName ? ` with ${winner.handName}` : ""}`))
                 .join(" · ")}
             </p>
           )}
@@ -518,7 +506,7 @@ function LiveTable({ session }: { session: Session }) {
             </button>
           ) : (
             <button className="primary" onClick={() => send({ type: "action", action: { type: "call" } })}>
-              Call {state.legal.callAmount}
+              Call {chipMoney(state.legal.callAmount, state.chipsPerDollar)}
             </button>
           )}
           {state.legal.canRaise && (
@@ -531,7 +519,7 @@ function LiveTable({ session }: { session: Session }) {
                 onChange={(event) => setRaiseTo(Number(event.target.value))}
               />
               <button onClick={() => send({ type: "action", action: { type: "raise", to: raiseTo } })}>
-                {state.legal.label === "bet" ? "Bet" : "Raise"} {raiseTo}
+                {state.legal.label === "bet" ? "Bet" : "Raise"} {chipMoney(raiseTo, state.chipsPerDollar)}
               </button>
             </div>
           )}
@@ -542,8 +530,8 @@ function LiveTable({ session }: { session: Session }) {
       <section className="dock">
         {error && <p className="error">{error}</p>}
         <p>
-          You have {you.chips.toLocaleString()} chips
-          {state.legal && !state.legal.check ? ` · ${state.legal.callAmount} to call` : ""}
+          You have {chipMoney(you.chips, state.chipsPerDollar)}
+          {state.legal && !state.legal.check ? ` · ${chipMoney(state.legal.callAmount, state.chipsPerDollar)} to call` : ""}
         </p>
         {state.phase !== "hand" && (
           <div className="row">
@@ -557,7 +545,7 @@ function LiveTable({ session }: { session: Session }) {
           <ul className="ledger">
             {state.ledger.map((entry) => (
               <li key={entry.id}>
-                {entry.name} · {entry.kind === "buyin" ? "Buy-in" : "Rebuy"} · {money(entry.dollarsCents)} · {entry.chips} chips
+                {entry.name} · {entry.kind === "buyin" ? "Buy-in" : "Rebuy"} · {money(entry.dollarsCents)}
               </li>
             ))}
           </ul>
@@ -576,10 +564,9 @@ function LiveTable({ session }: { session: Session }) {
 }
 
 function HostTools({ state, send }: { state: TableState; send: (payload: Record<string, unknown>) => void }) {
-  const [smallBlind, setSmallBlind] = useState(String(state.smallBlind));
-  const [bigBlind, setBigBlind] = useState(String(state.bigBlind));
-  const [stack, setStack] = useState(String(state.startingStack));
-  const [chips, setChips] = useState(String(state.chipsPerDollar));
+  const [smallBlind, setSmallBlind] = useState(chipsToDollarInput(state.smallBlind, state.chipsPerDollar));
+  const [bigBlind, setBigBlind] = useState(chipsToDollarInput(state.bigBlind, state.chipsPerDollar));
+  const [stack, setStack] = useState(chipsToDollarInput(state.startingStack, state.chipsPerDollar));
   const seated = state.players.filter((player) => !player.removed && !player.sittingOut && player.chips > 0).length;
 
   return (
@@ -604,48 +591,53 @@ function HostTools({ state, send }: { state: TableState; send: (payload: Record<
       {state.phase === "lobby" && (
         <div className="grid-2">
           <label>
-            Chips per $1
-            <input value={chips} onChange={(event) => setChips(event.target.value)} />
+            Starting stack (dollars)
+            <input inputMode="decimal" value={stack} onChange={(event) => setStack(event.target.value)} />
           </label>
           <label>
-            Starting stack
-            <input value={stack} onChange={(event) => setStack(event.target.value)} />
+            Small blind (dollars)
+            <input inputMode="decimal" value={smallBlind} onChange={(event) => setSmallBlind(event.target.value)} />
           </label>
           <label>
-            Small blind
-            <input value={smallBlind} onChange={(event) => setSmallBlind(event.target.value)} />
-          </label>
-          <label>
-            Big blind
-            <input value={bigBlind} onChange={(event) => setBigBlind(event.target.value)} />
+            Big blind (dollars)
+            <input inputMode="decimal" value={bigBlind} onChange={(event) => setBigBlind(event.target.value)} />
           </label>
           <button
             onClick={() =>
               send({
                 type: "host",
                 command: "settings",
-                chipsPerDollar: Number(chips),
-                startingStack: Number(stack),
-                smallBlind: Number(smallBlind),
-                bigBlind: Number(bigBlind),
+                chipsPerDollar: state.chipsPerDollar,
+                startingStack: dollarsToChips(Number(stack), state.chipsPerDollar),
+                smallBlind: dollarsToChips(Number(smallBlind), state.chipsPerDollar),
+                bigBlind: dollarsToChips(Number(bigBlind), state.chipsPerDollar),
               })
             }
           >
-            Save chips and blinds
+            Save stack and blinds
           </button>
         </div>
       )}
       {state.phase === "between" && (
         <div className="row">
           <label>
-            Small blind
-            <input value={smallBlind} onChange={(event) => setSmallBlind(event.target.value)} />
+            Small blind (dollars)
+            <input inputMode="decimal" value={smallBlind} onChange={(event) => setSmallBlind(event.target.value)} />
           </label>
           <label>
-            Big blind
-            <input value={bigBlind} onChange={(event) => setBigBlind(event.target.value)} />
+            Big blind (dollars)
+            <input inputMode="decimal" value={bigBlind} onChange={(event) => setBigBlind(event.target.value)} />
           </label>
-          <button onClick={() => send({ type: "host", command: "blinds", smallBlind: Number(smallBlind), bigBlind: Number(bigBlind) })}>
+          <button
+            onClick={() =>
+              send({
+                type: "host",
+                command: "blinds",
+                smallBlind: dollarsToChips(Number(smallBlind), state.chipsPerDollar),
+                bigBlind: dollarsToChips(Number(bigBlind), state.chipsPerDollar),
+              })
+            }
+          >
             Update blinds
           </button>
         </div>
@@ -671,7 +663,7 @@ function SettleUp({ state }: { state: TableState }) {
               <th>Player</th>
               <th>Buy-ins</th>
               <th>In</th>
-              <th>Chips</th>
+              <th>Stack</th>
               <th>Cash</th>
               <th>Net</th>
             </tr>
@@ -682,7 +674,7 @@ function SettleUp({ state }: { state: TableState }) {
                 <td>{row.name}</td>
                 <td>{row.buyInCount}</td>
                 <td>{money(row.dollarsInCents)}</td>
-                <td>{row.chips.toLocaleString()}</td>
+                <td>{chipMoney(row.chips, state.chipsPerDollar)}</td>
                 <td>{money(row.cashCents)}</td>
                 <td>{signedMoney(row.netCents)}</td>
               </tr>

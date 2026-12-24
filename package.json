@@ -16,6 +16,7 @@
     "node": ">=20"
   },
   "dependencies": {
+    "allo-font": "^1.2.5",
     "express": "^5.3.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",

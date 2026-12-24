@@ -103,3 +103,15 @@ export function signedMoney(cents: number): string {
   if (cents > 0) return `+${money(cents)}`;
   return money(cents);
 }
+
+export function chipMoney(chips: number, chipsPerDollar: number): string {
+  return money(Math.round((chips * 100) / chipsPerDollar));
+}
+
+export function dollarsToChips(dollars: number, chipsPerDollar: number): number {
+  return Math.round(dollars * chipsPerDollar);
+}
+
+export function chipsToDollarInput(chips: number, chipsPerDollar: number): string {
+  return (chips / chipsPerDollar).toFixed(2);
+}
