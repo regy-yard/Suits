@@ -48,8 +48,8 @@ function PlayingCard({ card, faceDown }: { card?: Card | null; faceDown?: boolea
   const red = card.suit === "h" || card.suit === "d";
   return (
     <div className={`card ${red ? "red" : "black"}`}>
-      <span>{rankText(card.rank)}</span>
-      <span>{SUITS[card.suit]}</span>
+      <span className="card-rank">{rankText(card.rank)}</span>
+      <span className="card-suit">{SUITS[card.suit]}</span>
     </div>
   );
 }
@@ -120,7 +120,7 @@ function Home({ onOpen }: { onOpen: (session: Session) => void }) {
       <header className="brand">
         <p className="eyebrow">Private table</p>
         <h1>Suits</h1>
-        <p>Texas Hold&apos;em for a phone or a laptop. No accounts. The invite stays with the table.</p>
+        <p>Hold&apos;em after dark. No accounts. Share the invite, sit down, and play.</p>
       </header>
       <div className="tabs">
         <button className={mode === "create" ? "on" : ""} onClick={() => setMode("create")}>
@@ -440,7 +440,8 @@ function LiveTable({ session }: { session: Session }) {
         </button>
       </header>
       <p className="invite-line">
-        Code {state.code} · {window.location.href}
+        <span className="code-pill">{state.code}</span>
+        <span className="invite-url">{window.location.href}</span>
       </p>
 
       <section className="felt" aria-label="Poker table">
