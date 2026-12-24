@@ -1,3 +1,5 @@
+"use client";
+
 import { FormEvent, PointerEvent, useEffect, useMemo, useRef, useState } from "react";
 import { chipMoney, chipsToDollarInput, dollarsToChips, money, signedMoney, type Card, type TableState } from "./types";
 
@@ -32,6 +34,7 @@ function writeSession(session: Session) {
 }
 
 function inviteFromPath(): string | null {
+  if (typeof window === "undefined") return null;
   const match = window.location.pathname.match(/^\/t\/([^/]+)/);
   return match ? decodeURIComponent(match[1]) : null;
 }
@@ -163,22 +166,24 @@ function HoleCards({ cards, revealed }: { cards: Card[]; revealed: boolean }) {
   );
 }
 
-export function App() {
-  const [invite, setInvite] = useState<string | null>(inviteFromPath());
-  const [session, setSession] = useState<Session | null>(() => {
-    const current = inviteFromPath();
-    return current ? readSession(current) : null;
-  });
+export function App({ initialInvite = null }: { initialInvite?: string | null }) {
+  const [invite, setInvite] = useState<string | null>(initialInvite);
+  const [session, setSession] = useState<Session | null>(null);
+  const [ready, setReady] = useState(initialInvite === null);
 
   useEffect(() => {
+    const current = inviteFromPath() ?? initialInvite;
+    setInvite(current);
+    setSession(current ? readSession(current) : null);
+    setReady(true);
     const onPop = () => {
-      const current = inviteFromPath();
-      setInvite(current);
-      setSession(current ? readSession(current) : null);
+      const next = inviteFromPath();
+      setInvite(next);
+      setSession(next ? readSession(next) : null);
     };
     window.addEventListener("popstate", onPop);
     return () => window.removeEventListener("popstate", onPop);
-  }, []);
+  }, [initialInvite]);
 
   const openTable = (next: Session) => {
     writeSession(next);
@@ -187,6 +192,7 @@ export function App() {
     setSession(next);
   };
 
+  if (!ready) return <main className="shell">Opening table…</main>;
   if (!invite) return <Home onOpen={openTable} />;
   return <TableScreen invite={invite} session={session} onJoined={openTable} />;
 }
@@ -415,55 +421,51 @@ function LiveTable({ session }: { session: Session }) {
   const [host, setHost] = useState(Boolean(session.hostToken));
   const [error, setError] = useState("");
   const [raiseTo, setRaiseTo] = useState(0);
-  const socketRef = useRef<WebSocket | null>(null);
   const [now, setNow] = useState(Date.now());
   const [copied, setCopied] = useState(false);
   const offsetRef = useRef(0);
+  const busyRef = useRef(false);
 
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now() + offsetRef.current), 250);
     return () => window.clearInterval(timer);
   }, []);
 
+  const applyPlay = (message: { state?: TableState; host?: boolean; error?: string }) => {
+    if (message.error) {
+      setError(message.error);
+      return;
+    }
+    if (!message.state) return;
+    offsetRef.current = message.state.serverNow - Date.now();
+    setHost(Boolean(message.host));
+    setState(message.state);
+  };
+
   useEffect(() => {
     let closed = false;
-    let retry: number | undefined;
-    const connect = () => {
-      const protocol = window.location.protocol === "https:" ? "wss" : "ws";
-      const socket = new WebSocket(`${protocol}://${window.location.host}/ws`);
-      socketRef.current = socket;
-      socket.addEventListener("open", () => {
-        socket.send(
-          JSON.stringify({
-            type: "hello",
-            inviteToken: session.inviteToken,
-            playerToken: session.playerToken,
-            hostToken: session.hostToken,
-          }),
-        );
-      });
-      socket.addEventListener("message", (event) => {
-        const message = JSON.parse(String(event.data)) as { type: string; state?: TableState; host?: boolean; error?: string };
-        if (message.type === "welcome" && message.state) {
-          offsetRef.current = message.state.serverNow - Date.now();
-          setHost(Boolean(message.host));
-          setState(message.state);
-        } else if (message.type === "state" && message.state) {
-          offsetRef.current = message.state.serverNow - Date.now();
-          setState(message.state);
-        } else if (message.type === "error") {
-          setError(message.error || "Something went wrong");
-        }
-      });
-      socket.addEventListener("close", () => {
-        if (!closed) retry = window.setTimeout(connect, 800);
-      });
+    const sync = async () => {
+      if (closed || busyRef.current) return;
+      busyRef.current = true;
+      try {
+        const message = await api<{ state?: TableState; host?: boolean; error?: string }>("/api/play", {
+          type: "sync",
+          inviteToken: session.inviteToken,
+          playerToken: session.playerToken,
+          hostToken: session.hostToken,
+        });
+        if (!closed) applyPlay(message);
+      } catch (err) {
+        if (!closed) setError(err instanceof Error ? err.message : "Could not reach the table");
+      } finally {
+        busyRef.current = false;
+      }
     };
-    connect();
+    void sync();
+    const timer = window.setInterval(() => void sync(), 500);
     return () => {
       closed = true;
-      if (retry) window.clearTimeout(retry);
-      socketRef.current?.close();
+      window.clearInterval(timer);
     };
   }, [session.inviteToken, session.playerToken, session.hostToken]);
 
@@ -473,7 +475,18 @@ function LiveTable({ session }: { session: Session }) {
 
   const send = (payload: Record<string, unknown>) => {
     setError("");
-    socketRef.current?.send(JSON.stringify({ ...payload, hostToken: session.hostToken }));
+    busyRef.current = true;
+    void api<{ state?: TableState; host?: boolean; error?: string }>("/api/play", {
+      ...payload,
+      inviteToken: session.inviteToken,
+      playerToken: session.playerToken,
+      hostToken: session.hostToken,
+    })
+      .then(applyPlay)
+      .catch((err: Error) => setError(err.message))
+      .finally(() => {
+        busyRef.current = false;
+      });
   };
 
   if (!state || !state.you) return <main className="shell">Taking your seat…</main>;

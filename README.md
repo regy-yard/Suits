@@ -11,9 +11,9 @@ npm install
 npm run dev
 ```
 
-Open [http://localhost:5173](http://localhost:5173). The Vite dev server proxies the table server on port 3000.
+Open [http://localhost:3000](http://localhost:3000).
 
-For a single process:
+For a production build:
 
 ```bash
 npm run build
